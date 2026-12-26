@@ -17,6 +17,30 @@ class data_processor(ABC):
     def ingest(self, data: Any):
         pass
 
+    def _validate_core(self, data) -> bool:
+        funcs = get_overloads(self.validate)
+
+        for f, t in zip(funcs, self.type_list):
+            if(type(data) is t):
+                result = f(self, data)
+                self.print_validate_result(result)
+                return result
+        
+        result = False
+        self.print_try_validate(data)
+        self.print_validate_result(result)
+        return result
+    
+    def _ingest_core(self, data):
+        funcs = get_overloads(self.ingest)
+
+        print(f" Processing data: {data}")
+        for f, t in zip(funcs, self.type_list):
+            if(type(data) is t):
+                result = f(self, data)
+                return
+        self.print_ingest_exeption(data)
+
     def output(self, num: int) -> tuple[int, str]:
         new_list = list()
         print(f" Extracting {num} values...")
@@ -47,32 +71,28 @@ class NumericProcessor(data_processor):
 
     @overload
     def validate(self, data: list) -> bool:
+        result = False
         print(f" Validate data: {data}")
-        for i in range(data.count):
+        for i in range(len(data)):
             self.print_try_validate(data)
-            result = type(data) is int
+            result = type(data) is str
             self.print_validate_result(result)
             if(result == False):
                 return False
         return True
 
     @overload
-    def validate(self, data: int | float) -> bool:
+    def validate(self, data: int) -> bool:
+        self.print_try_validate(data)
+        return type(data) is int
+    
+    @overload
+    def validate(self, data: float) -> bool:
         self.print_try_validate(data)
         return type(data) is float
     
     def validate(self, data: list | int | float) -> bool:
-        funcs = get_overloads(self.validate)
-
-        for f, t in zip(funcs, self.type_list):
-            if(type(data) is t):
-                result = f(self, data)
-                self.print_validate_result(result)
-                return result
-        
-        result = False
-        self.print_try_validate(data)
-        self.print_validate_result(result)
+        result = self._validate_core(data)
         return result
 
     @overload
@@ -84,44 +104,135 @@ class NumericProcessor(data_processor):
                 self.print_ingest_exeption(data[i])
 
     @overload
-    def ingest(self, data: int | float):
-        if (type(data) is (int | float)):
+    def ingest(self, data: int):
+        if (type(data) is int):
+            self.data.append(data)
+        else:
+            self.print_ingest_exeption(data)
+
+    @overload
+    def ingest(self, data: float):
+        if (type(data) is float):
             self.data.append(data)
         else:
             self.print_ingest_exeption(data)
 
     def ingest(self, data: list | int | float):
-        funcs = get_overloads(self.ingest)
-
-        print(f" Processing data: {data}")
-        for f, t in zip(funcs, self.type_list):
-            if(type(data) is t):
-                result = f(self, data)
-                self.print_validate_result(result)
-                return
-        self.print_ingest_exeption(data)
+        self._ingest_core(data)
 
 class TextProcessor(data_processor):
     def __init__(self):
-        super().__init__("text")
-        print("Testing Text Processor...")
+        super().__init__("text", [list , str])
 
+    @overload
+    def validate(self, data: list) -> bool:
+        result = False
+        print(f" Validate data: {data}")
+        for i in range(len(data)):
+            self.print_try_validate(data)
+            result = type(data) is int
+            self.print_validate_result(result)
+            if(result == False):
+                return False
+        return True
+
+    @overload
+    def validate(self, data: str) -> bool:
+        self.print_try_validate(data)
+        return type(data) is str
+    
+    def validate(self, data: list | str) -> bool:
+        result = self._validate_core(data)
+        return result
+
+    @overload
+    def ingest(self, data: list):
+        for i in range(len(data)):
+            if (type(data[i]) is str):
+                self.data.append(data[i])
+            else:
+                self.print_ingest_exeption(data[i])
+
+    @overload
+    def ingest(self, data: str):
+        if (type(data) is str):
+            self.data.append(data)
+        else:
+            self.print_ingest_exeption(data)
+
+    def ingest(self, data: list | str):
+        self._ingest_core(data)
 
 class LogProcessor(data_processor):
     def __init__(self):
-        super().__init__("log")
-        print("Testing Numeric Processor...")
+        super().__init__("log", [list])
 
+    @overload
+    def validate(self, data: list) -> bool:
+        result = False
+        print(f" Validate data: {data}")
+        for i in range(len(data)):
+            result = self.validate_dict(data[i])
+            if(result == False):
+                return False
+        return True
 
+    def validate_dict(self, data: dict) -> bool:
+        for key in data.keys():
+            self.print_try_validate(data[key])
+            result = False
+            if ((type(key) is str) and (type(data[key]) is str)):
+                result = type(data[key]) is str
+                self.print_validate_result(result)
+            if(result == False):
+                return False
+        return True
+    
+    def validate(self, data: list | dict) -> bool:
+        result = self._validate_core(data)
+        return result
 
+    @overload
+    def ingest(self, data: list):
+        for i in range(len(data)):
+            if (type(data[i]) is dict):
+                self.ingest_dict(data[i])
+            else:
+                self.print_ingest_exeption(data[i])
+
+    def ingest_dict(self, data: dict):
+        fixed_key = ["log_level", "log_message"]
+        if ((type(data[fixed_key[0]]) is str) and (type(data[fixed_key[1]]) is str)):
+            self.data.append(f"{data[fixed_key[0]]}: {data[fixed_key[1]]}")
+        else:
+            self.print_ingest_exeption(data)
+
+    def ingest(self, data: list | dict):
+        if(type(data) is list):
+            self._ingest_core(data)
+        elif(type(data) is dict):
+            self.ingest_dict(data)
+
+    
 def main():
     print("=== Code Nexus - Data Processor ===")
     np = NumericProcessor()
-    result = np.validate(42)
-    result = np.validate("Hello")
+    np.validate(42)
+    np.validate("Hello")
     np.ingest("foo")
     np.ingest([1,2,3,4,5])
     np.output(3)
+
+    tp = TextProcessor()
+    tp.validate(42)
+    tp.ingest(["Hello", "Nexus", "World"])
+    tp.output(1)
+
+    tp = LogProcessor()
+    tp.validate("Hello")
+    dictionary =  [{'log_level': 'NOTICE', 'log_message': 'Connection to server'}, {'log_level': 'ERROR', 'log_message': 'Unauthorized access!!'}]
+    tp.ingest(dictionary)
+    tp.output(2)
 
 
 if __name__ == "__main__":
