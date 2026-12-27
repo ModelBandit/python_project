@@ -1,3 +1,6 @@
 {
-    "python-envs.defaultEnvManager": "ms-python.python:pyenv"
+  "[python]": {
+    "editor.defaultFormatter": "danyarwx.42-python-format"
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:pyenv"
 }
